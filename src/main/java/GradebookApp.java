@@ -2,6 +2,7 @@ import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.PreparedStatement;
@@ -92,6 +93,7 @@ public class GradebookApp {
             case "add-assignment": addAssignment(a); break;
             case "add-student":    addStudent(a);    break;
             case "grade":          grade(a);         break;
+            case "student-grades": studentGrades(a);  break;
             case "help":           help(a);          break;
             default: throw new CmdException("unknown command '" + cmd + "' (try: help)");
         }
@@ -358,7 +360,81 @@ public class GradebookApp {
             ps.executeUpdate();
         }
         System.out.println("graded " + username + " on assignment \"" + assignmentName + "\": " + pointsEarned);
+    }
 
+    // a student's grades in the active class
+    private void studentGrades(List<String> a) throws CmdException, SQLException {
+        need(a, 1, "student-grades <username>");
+        if (classId == -1) throw new CmdException("no class selected");
+        String username = a.get(0);
+
+        String sql = """
+                WITH CategoryStats AS (
+                    SELECT
+                        s.student_id,
+                        s.username,
+                        s.first_name,
+                        s.last_name,
+                        c.category_id,
+                        c.weight,
+                        COALESCE(SUM(g.points_earned), 0) as earned,
+                        COALESCE(SUM(a.points), 0) as possible,
+                        COALESCE(SUM(CASE WHEN g.points_earned IS NOT NULL THEN a.points ELSE 0 END), 0) as attempted
+                    FROM student s
+                    JOIN enrollment e ON s.student_id = e.student_id
+                    LEFT JOIN category c ON e.class_id = c.class_id
+                    LEFT JOIN assignment a ON c.class_id = a.class_id
+                        AND c.category_id = a.category_id
+                    LEFT JOIN grade g ON a.assignment_id = g.assignment_id
+                        AND e.student_id = g.student_id
+                    WHERE s.username = ? AND c.class_id = ?
+                    GROUP BY
+                        s.student_id, s.username, s.first_name, s.last_name, c.category_id, c.weight
+                ),
+                WeightSums AS (
+                    SELECT
+                        *,
+                        SUM(CASE WHEN possible > 0 THEN weight ELSE 0 END) OVER (PARTITION BY student_id) AS total_active_weight,
+                        SUM(CASE WHEN attempted > 0 THEN weight ELSE 0 END) OVER (PARTITION BY student_id) AS attempted_active_weight
+                    FROM CategoryStats
+                )
+                
+                SELECT
+                    username,
+                    first_name,
+                    last_name,
+                    COALESCE(SUM(CASE WHEN possible > 0 THEN (earned / possible) *
+                        (weight / total_active_weight) * 100 ELSE 0 END), 0) as total_grade,
+                    SUM(CASE WHEN attempted > 0 THEN (earned / attempted) *
+                        (weight / attempted_active_weight) * 100 ELSE NULL END) as attempted_grade
+                FROM WeightSums
+                """;
+
+        List<String[]> rows = new ArrayList<>();
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, username);
+            ps.setInt(2, classId);
+            ResultSet rs = ps.executeQuery();
+
+            if (!rs.next()) {
+                throw new CmdException("student " + username + " is not enrolled in this class");
+            }
+
+            BigDecimal total = rs.getBigDecimal("total_grade");
+            BigDecimal attempted = rs.getBigDecimal("attempted_grade");
+
+            String totalStr = total.setScale(2, RoundingMode.HALF_UP).toPlainString();
+            String attemptedStr = (attempted == null) ? "n/a" : attempted.setScale(2, RoundingMode.HALF_UP).toPlainString();
+
+            rows.add(new String[] {
+                    rs.getString("username"),
+                    rs.getString("first_name"),
+                    rs.getString("last_name"),
+                    totalStr,
+                    attemptedStr
+            });
+        }
+        printTable(new String[] {"USERNAME", "FIRST", "LAST", "TOTAL", "ATTEMPTED"}, rows);
     }
 
     // enroll an existing student (by username)
@@ -468,6 +544,7 @@ public class GradebookApp {
                 {"add-assignment", "add-assignment <name> <category> <points> \"<description>\"", "add an assignment to a category"},
                 {"add-student",    "add-student <username> <student-id> <last> <first>  or  add-student <username>", "create and enroll a student, or enroll an existing one"},
                 {"grade",          "grade <assignment> <username> <points>",                "grade an assignment for a specific assignment in the active class"},
+                {"student-grades", "student-grades <username>",                             "shows grades of a student in the active class"},
                 {"help",           "help [<command>]",                                      "list commands or explain one"},
                 {"quit / exit",    "quit  or  exit",                                        "leave the shell"},
         };
