@@ -1,6 +1,6 @@
 # CS410 Final Project: Gradebook Database
 
-## Authors: Lex Watts, Trust Migihsa, and Calvin Arnold
+## Authors: Lex Watts, Trust Migisha, and Calvin Arnold
 
 ### Project Setup
 
