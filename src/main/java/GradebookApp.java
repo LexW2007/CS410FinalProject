@@ -118,7 +118,11 @@ public class GradebookApp {
             case "add-assignment": addAssignment(a); break;
             case "add-student":    addStudent(a);    break;
             case "grade":          grade(a);         break;
-            case "student-grades": studentGrades(a); break;
+
+            case "student-grades": studentGrades(a);  break;
+            case "show-students":  showStudents(a);  break;
+            case "show-assignments": showAssignments(a); break;
+            case "gradebook":      gradebook(a);     break;
             case "help":           help(a);          break;
             default: throw new CmdException("unknown command '" + cmd + "' (try: help)");
         }
@@ -463,6 +467,137 @@ public class GradebookApp {
         printTable(new String[] {"USERNAME", "FIRST", "LAST", "TOTAL", "ATTEMPTED"}, rows);
     }
 
+    // list students in the active class, optionally filtered by a case-insensitive substring
+    // of the username, first name, or last name
+    private void showStudents(List<String> a) throws CmdException, SQLException {
+        if (a.size() > 1) throw new CmdException("usage: show-students [<string>]");
+        if (classId == -1) throw new CmdException("no class selected");
+
+        String sql = """
+                SELECT s.username, s.student_num, s.last_name, s.first_name
+                FROM student s
+                JOIN enrollment e ON e.student_id = s.student_id
+                WHERE e.class_id = ?
+                  AND (? IS NULL
+                       OR LOCATE(LOWER(?), LOWER(s.username)) > 0
+                       OR LOCATE(LOWER(?), LOWER(s.first_name)) > 0
+                       OR LOCATE(LOWER(?), LOWER(s.last_name)) > 0)
+                ORDER BY s.last_name, s.first_name, s.username
+                """;
+        String filter = a.isEmpty() ? null : a.get(0);
+        List<String[]> rows = new ArrayList<>();
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setInt(1, classId);
+            for (int i = 2; i <= 5; i++) ps.setString(i, filter);
+            ResultSet rs = ps.executeQuery();
+            while (rs.next()) {
+                rows.add(new String[] { rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4) });
+            }
+        }
+        if (rows.isEmpty()) { System.out.println("(no students)"); return; }
+        printTable(new String[] {"USERNAME", "STUDENT-ID", "LAST", "FIRST"}, rows);
+    }
+
+    // list the active class's assignments grouped by category, with point values
+    private void showAssignments(List<String> a) throws CmdException, SQLException {
+        need(a, 0, "show-assignments");
+        if (classId == -1) throw new CmdException("no class selected");
+
+        String sql = """
+                SELECT c.category_name, c.weight, x.assignment_name, x.points
+                FROM category c
+                LEFT JOIN assignment x ON x.category_id = c.category_id
+                WHERE c.class_id = ?
+                ORDER BY c.category_name, x.assignment_name
+                """;
+        List<String[]> rows = new ArrayList<>();
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setInt(1, classId);
+            ResultSet rs = ps.executeQuery();
+            while (rs.next()) {
+                BigDecimal points = rs.getBigDecimal(4);
+                rows.add(new String[] {
+                        rs.getString(1),
+                        rs.getBigDecimal(2).toPlainString(),
+                        rs.getString(3) == null ? "(none)" : rs.getString(3),
+                        points == null ? "" : points.toPlainString() });
+            }
+        }
+        if (rows.isEmpty()) { System.out.println("(no categories or assignments)"); return; }
+        printTable(new String[] {"CATEGORY", "WEIGHT", "ASSIGNMENT", "POINTS"}, rows);
+    }
+
+    // show every enrolled student in the active class with total and attempted grades
+    private void gradebook(List<String> a) throws CmdException, SQLException {
+        need(a, 0, "gradebook");
+        if (classId == -1) throw new CmdException("no class selected");
+
+        // same grade calculation as student-grades, for every enrolled student
+        String sql = """
+                WITH CategoryStats AS (
+                    SELECT
+                        s.student_id,
+                        s.username,
+                        s.student_num,
+                        s.first_name,
+                        s.last_name,
+                        c.category_id,
+                        c.weight,
+                        COALESCE(SUM(g.points_earned), 0) as earned,
+                        COALESCE(SUM(a.points), 0) as possible,
+                        COALESCE(SUM(CASE WHEN g.points_earned IS NOT NULL THEN a.points ELSE 0 END), 0) as attempted
+                    FROM student s
+                    JOIN enrollment e ON s.student_id = e.student_id
+                    LEFT JOIN category c ON e.class_id = c.class_id
+                    LEFT JOIN assignment a ON c.class_id = a.class_id
+                        AND c.category_id = a.category_id
+                    LEFT JOIN grade g ON a.assignment_id = g.assignment_id
+                        AND e.student_id = g.student_id
+                    WHERE e.class_id = ?
+                    GROUP BY
+                        s.student_id, s.username, s.student_num, s.first_name, s.last_name, c.category_id, c.weight
+                ),
+                WeightSums AS (
+                    SELECT
+                        *,
+                        SUM(CASE WHEN possible > 0 THEN weight ELSE 0 END) OVER (PARTITION BY student_id) AS total_active_weight,
+                        SUM(CASE WHEN attempted > 0 THEN weight ELSE 0 END) OVER (PARTITION BY student_id) AS attempted_active_weight
+                    FROM CategoryStats
+                )
+                SELECT
+                    username,
+                    student_num,
+                    last_name,
+                    first_name,
+                    COALESCE(SUM(CASE WHEN possible > 0 THEN (earned / possible) *
+                        (weight / total_active_weight) * 100 ELSE 0 END), 0) as total_grade,
+                    SUM(CASE WHEN attempted > 0 THEN (earned / attempted) *
+                        (weight / attempted_active_weight) * 100 ELSE NULL END) as attempted_grade
+                FROM WeightSums
+                GROUP BY student_id, username, student_num, last_name, first_name
+                ORDER BY last_name, first_name, username
+                """;
+
+        List<String[]> rows = new ArrayList<>();
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setInt(1, classId);
+            ResultSet rs = ps.executeQuery();
+            while (rs.next()) {
+                BigDecimal attempted = rs.getBigDecimal("attempted_grade");
+                rows.add(new String[] {
+                        rs.getString("username"),
+                        rs.getString("student_num"),
+                        rs.getString("last_name"),
+                        rs.getString("first_name"),
+                        rs.getBigDecimal("total_grade").setScale(2, RoundingMode.HALF_UP).toPlainString(),
+                        attempted == null ? "n/a" : attempted.setScale(2, RoundingMode.HALF_UP).toPlainString()
+                });
+            }
+        }
+        if (rows.isEmpty()) { System.out.println("(no students)"); return; }
+        printTable(new String[] {"USERNAME", "STUDENT-ID", "LAST", "FIRST", "TOTAL", "ATTEMPTED"}, rows);
+    }
+
     // enroll an existing student (by username)
     private void enrollExisting(String username) throws CmdException, SQLException {
         String sql = "INSERT INTO enrollment (student_id, class_id) SELECT s.student_id, ? FROM student s WHERE s.username = ?";
@@ -571,6 +706,9 @@ public class GradebookApp {
                 {"add-student",    "add-student <username> <student-id> <last> <first>  or  add-student <username>", "create and enroll a student, or enroll an existing one"},
                 {"grade",          "grade <assignment> <username> <points>",                "grade an assignment for a specific assignment for a student in the active class"},
                 {"student-grades", "student-grades <username>",                             "shows grades of a student in the active class"},
+                {"show-students",  "show-students [<string>]",                              "list students in the active class, optionally matching username or name"},
+                {"show-assignments", "show-assignments",                                    "list assignments in the active class grouped by category, with points"},
+                {"gradebook",      "gradebook",                                             "show every student in the active class with total and attempted grades"},
                 {"help",           "help [<command>]",                                      "list commands or explain one"},
                 {"quit / exit",    "quit  or  exit",                                        "leave the shell"},
         };
