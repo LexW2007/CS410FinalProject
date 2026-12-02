@@ -118,8 +118,7 @@ public class GradebookApp {
             case "add-assignment": addAssignment(a); break;
             case "add-student":    addStudent(a);    break;
             case "grade":          grade(a);         break;
-
-            case "student-grades": studentGrades(a);  break;
+            case "student-grades": studentGrades(a); break;
             case "show-students":  showStudents(a);  break;
             case "show-assignments": showAssignments(a); break;
             case "gradebook":      gradebook(a);     break;
