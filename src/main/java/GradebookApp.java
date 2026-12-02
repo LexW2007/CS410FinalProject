@@ -412,7 +412,7 @@ public class GradebookApp {
                         AND c.category_id = a.category_id
                     LEFT JOIN grade g ON a.assignment_id = g.assignment_id
                         AND e.student_id = g.student_id
-                    WHERE s.username = ? AND c.class_id = ?
+                    WHERE s.username = ? AND e.class_id = ?
                     GROUP BY
                         s.student_id, s.username, s.first_name, s.last_name, c.category_id, c.weight
                 ),
@@ -433,6 +433,7 @@ public class GradebookApp {
                     SUM(CASE WHEN attempted > 0 THEN (earned / attempted) *
                         (weight / attempted_active_weight) * 100 ELSE NULL END) as attempted_grade
                 FROM WeightSums
+                GROUP BY student_id, username, first_name, last_name
                 """;
 
         List<String[]> rows = new ArrayList<>();
