@@ -10,8 +10,8 @@ import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.List;
-
-/* Gradebook application for managing student grades 
+/* 
+   Gradebook application for managing student grades, assignments, and classes.
    Connects to a MySQL database and provides a command-line interface 
    for creating classes, adding categories, assignments, and students, 
    and displaying class information.
@@ -31,6 +31,8 @@ public class GradebookApp {
 
     GradebookApp(Connection conn) { this.conn = conn; }
     
+    // Main method, prompts user to enter database username and password, 
+    // terminates if the connection fails
     public static void main(String[] args) throws Exception {
         String url = env("GRADEBOOK_URL", "jdbc:mysql://127.0.0.1:56822/gradebook");
         String username = prompt("MySQL username: ", false);
@@ -46,7 +48,8 @@ public class GradebookApp {
         }
     }
 
-    // helper function to ask for a value at startup; the password is hidden when a real terminal is available
+    // helper function to ask for a value at startup; 
+    // the password is hidden when a real terminal is available
     private static String prompt(String label, boolean hidden) throws IOException {
         java.io.Console console = System.console();
         if (console != null) {
@@ -75,16 +78,14 @@ public class GradebookApp {
         return v == null ? dflt : v;
     }
    
-    /*
-     * Main command loop
-     */
+    // Main command loop, handles input and executes commands
     void run() throws IOException {
         BufferedReader in = new BufferedReader(new InputStreamReader(System.in));
         while (true) {
             System.out.print(classLabel == null ? "gradebook> " : "gradebook[" + classLabel + "]> ");
             System.out.flush();
             String line = in.readLine();
-            if (line == null) { System.out.println(); break; }   // Ctrl-D
+            if (line == null) { System.out.println(); break; }   // Ctrl-D to exit
             line = line.trim();
             if (line.isEmpty()) continue;
 
@@ -458,7 +459,7 @@ public class GradebookApp {
             char ch = line.charAt(i);
             if (ch == '"') {
                 inQuote = !inQuote;
-                have = true;                 // allows empty "" argument
+                have = true;  // allows for empty "" strings
             } else if (Character.isWhitespace(ch) && !inQuote) {
                 if (have) { out.add(cur.toString()); cur.setLength(0); have = false; }
             } else {
