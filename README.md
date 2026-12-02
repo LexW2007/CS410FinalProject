@@ -44,6 +44,9 @@ add-assignment - add an assignment to a category </br>
 add-student - create and enroll a student, or enroll an existing one </br>
 grade - grade an assignment for a specific assignment for a student in the active class </br>
 student-grades - shows grades of a student in the active class </br>
+show-students - list students in the active class, optionally matching username or name </br>
+show-assignments - list assignments in the active class grouped by category, with points </br>
+gradebook - show every student in the active class with total and attempted grades </br>
 help - list commands or explain one </br>
 quit / exit - leave the shell </br>
 
