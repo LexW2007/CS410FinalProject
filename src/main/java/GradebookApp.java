@@ -36,8 +36,8 @@ public class GradebookApp {
     // terminates if the connection fails
     public static void main(String[] args) throws Exception {
         String url = env("GRADEBOOK_URL", "jdbc:mysql://127.0.0.1:56822/gradebook");
-        String username = prompt("MySQL username: ", false);
-        String password = prompt("MySQL password: ", true);
+        String username = prompt("Username: ", false);
+        String password = prompt("Password: ", true);
 
         Class.forName("com.mysql.cj.jdbc.Driver");
         try (Connection c = DriverManager.getConnection(url, username, password)) {
