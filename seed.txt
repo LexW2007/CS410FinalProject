@@ -1,0 +1,70 @@
+new-class CS410 Fa26 1 "Databases"
+new-class CS321 Sp26 2 "Data Structures"
+new-class CS471 Fa26 1 "Software Engineering"
+list-classes
+select-class CS410 Fa26 1
+add-category Homework 40
+add-category Exam 40
+add-category Project 30
+add-assignment HW1 Homework 100 "HW 1"
+add-assignment HW2 Homework 100 "HW 2"
+add-assignment Exam1 Exam 100 "Exam 1"
+add-assignment Project1 Project 100 "Project 1"
+add-student amorgan S001 Morgan Alex
+grade HW1 amorgan 80
+grade HW2 amorgan 0
+grade Exam1 amorgan 70
+add-student jtaylor S002 Taylor Jordan
+grade HW1 jtaylor 90
+grade HW2 jtaylor 85
+grade Exam1 jtaylor 85
+grade Project1 jtaylor 75
+add-student spatel S003 Patel Sam
+add-student sgarcia S010 Garcia Sarah
+grade HW1 sgarcia 80
+grade HW2 sgarcia 90
+grade Exam1 sgarcia 100
+select-class CS321 Sp26 2
+add-category Homework 30
+add-category Exam 30
+add-category Project 60
+add-assignment HW1 Homework 70 "Graphs"
+add-assignment Exam1 Exam 80 "First Midterm"
+add-assignment Exam2 Exam 80 "Second Midterm"
+add-student jchen S004 Chen Jamie
+grade Exam1 jchen 75
+grade Exam2 jchen 80
+add-student tbrooks S005 Brooks Taylor
+grade HW1 tbrooks 65
+grade Exam1 tbrooks 75
+grade Exam2 tbrooks 70
+add-student crivera S006 Rivera Casey
+add-student spatel
+grade HW1 spatel 70
+grade Exam1 spatel 80
+grade Exam2 spatel 75
+select-class CS471 Fa26 1
+add-category Homework 50
+add-category Project 50
+add-category Quiz 30
+add-assignment ScrumQuiz Quiz 100 "Scrum Quiz"
+add-assignment TeamProject Project 100 "Group Project"
+add-student rwilson S007 Wilson Riley
+grade ScrumQuiz rwilson 90
+add-student qanderson S008 Anderson Quinn
+grade ScrumQuiz qanderson 80
+grade TeamProject qanderson 100
+add-student amoore S009 Moore Avery
+add-student sgarcia
+grade ScrumQuiz sgarcia 80
+grade TeamProject sgarcia 100
+add-student tbrooks
+grade TeamProject tbrooks 80
+select-class CS410 Fa26 1
+student-grades amorgan
+student-grades spatel
+gradebook
+select-class CS321 Sp26 2
+gradebook
+select-class CS471 Fa26 1
+gradebook

@@ -118,7 +118,7 @@ public class GradebookApp {
             case "add-assignment": addAssignment(a); break;
             case "add-student":    addStudent(a);    break;
             case "grade":          grade(a);         break;
-            case "student-grades": studentGrades(a);  break;
+            case "student-grades": studentGrades(a); break;
             case "help":           help(a);          break;
             default: throw new CmdException("unknown command '" + cmd + "' (try: help)");
         }
@@ -569,7 +569,7 @@ public class GradebookApp {
                 {"add-category",   "add-category <name> <weight>",                          "add a grading category to the active class"},
                 {"add-assignment", "add-assignment <name> <category> <points> \"<description>\"", "add an assignment to a category"},
                 {"add-student",    "add-student <username> <student-id> <last> <first>  or  add-student <username>", "create and enroll a student, or enroll an existing one"},
-                {"grade",          "grade <assignment> <username> <points>",                "grade an assignment for a specific assignment in the active class"},
+                {"grade",          "grade <assignment> <username> <points>",                "grade an assignment for a specific assignment for a student in the active class"},
                 {"student-grades", "student-grades <username>",                             "shows grades of a student in the active class"},
                 {"help",           "help [<command>]",                                      "list commands or explain one"},
                 {"quit / exit",    "quit  or  exit",                                        "leave the shell"},

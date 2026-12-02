@@ -42,6 +42,8 @@ show-class - show the active class and its enrollment count </br>
 add-category - add a grading category to the active class </br>
 add-assignment - add an assignment to a category </br>
 add-student - create and enroll a student, or enroll an existing one </br>
+grade - grade an assignment for a specific assignment for a student in the active class </br>
+student-grades - shows grades of a student in the active class </br>
 help - list commands or explain one </br>
 quit / exit - leave the shell </br>
 
