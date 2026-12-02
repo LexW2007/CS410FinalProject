@@ -2,6 +2,7 @@ import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.PreparedStatement;
@@ -35,8 +36,8 @@ public class GradebookApp {
     // terminates if the connection fails
     public static void main(String[] args) throws Exception {
         String url = env("GRADEBOOK_URL", "jdbc:mysql://127.0.0.1:56822/gradebook");
-        String username = prompt("MySQL username: ", false);
-        String password = prompt("MySQL password: ", true);
+        String username = env("GRADEBOOK_USER", "root");
+        String password = env("GRADEBOOK_PASSWORD", "");
 
         Class.forName("com.mysql.cj.jdbc.Driver");
         try (Connection c = DriverManager.getConnection(url, username, password)) {
@@ -107,7 +108,7 @@ public class GradebookApp {
     }
 
     // lists all commands
-     private void commands(String cmd, List<String> a) throws CmdException, SQLException {
+    private void commands(String cmd, List<String> a) throws CmdException, SQLException {
         switch (cmd) {
             case "new-class":      newClass(a);      break;
             case "list-classes":   listClasses(a);   break;
@@ -116,13 +117,15 @@ public class GradebookApp {
             case "add-category":   addCategory(a);   break;
             case "add-assignment": addAssignment(a); break;
             case "add-student":    addStudent(a);    break;
+            case "grade":          grade(a);         break;
+            case "student-grades": studentGrades(a);  break;
             case "help":           help(a);          break;
             default: throw new CmdException("unknown command '" + cmd + "' (try: help)");
         }
     }
 
     // add a new class to the database
-     private void newClass(List<String> a) throws CmdException, SQLException {
+    private void newClass(List<String> a) throws CmdException, SQLException {
         need(a, 4, "new-class <course> <term> <section> \"<description>\"");
         String term = a.get(1);
         if (!term.matches("(Wi|Sp|Su|Fa)\\d{2}"))
@@ -159,7 +162,7 @@ public class GradebookApp {
             ResultSet rs = ps.executeQuery();
             while (rs.next()) {
                 rows.add(new String[] { rs.getString(1), rs.getString(2), rs.getString(3),
-                                        rs.getString(4), rs.getString(5) });
+                        rs.getString(4), rs.getString(5) });
             }
         }
         if (rows.isEmpty()) { System.out.println("(no classes)"); return; }
@@ -216,7 +219,7 @@ public class GradebookApp {
         if (ids.isEmpty()) throw new CmdException("class not found");
         if (ids.size() > 1)
             throw new CmdException("more than one match: " + String.join(", ", labels)
-                + " (specify term and/or section)");
+                    + " (specify term and/or section)");
         classId = ids.get(0);
         classLabel = labels.get(0);
         System.out.println("selected class " + classLabel);
@@ -243,7 +246,7 @@ public class GradebookApp {
             }
             List<String[]> rows = new ArrayList<>();
             rows.add(new String[] { rs.getString(1), rs.getString(2), rs.getString(3),
-                                    rs.getString(4), rs.getString(5) });
+                    rs.getString(4), rs.getString(5) });
             printTable(new String[] {"COURSE", "TERM", "SEC", "DESCRIPTION", "STUDENTS"}, rows);
         }
     }
@@ -309,7 +312,7 @@ public class GradebookApp {
             throw new CmdException("assignment " + name + " already exists for this class");
         }
         System.out.println("added assignment " + name + " in category " + category
-            + " with points " + points.toPlainString());
+                + " with points " + points.toPlainString());
     }
 
     // add a student to the current class
@@ -321,8 +324,142 @@ public class GradebookApp {
             createAndEnroll(a.get(0), a.get(1), a.get(2), a.get(3));
         } else {
             throw new CmdException("usage: add-student <username> <student-id> <last> <first>"
-                + "  or  add-student <username>");
+                    + "  or  add-student <username>");
         }
+    }
+
+    // adds a grade to a student's assignment
+    private void grade(List<String> a) throws CmdException, SQLException {
+        need(a, 3, "grade <assignment> <username> <points>");
+        if (classId == -1) throw new CmdException("no class selected");
+
+        String assignmentName = a.get(0);
+        String username = a.get(1);
+        BigDecimal pointsEarned = parseBigDecimal(a.get(2), "points earned");
+
+        // ensuring student is enrolled
+        int studentId = -1;
+        String findStudentSql = """
+                SELECT s.student_id
+                FROM student s
+                JOIN enrollment e ON e.student_id = s.student_id
+                WHERE s.username = ? AND e.class_id = ?
+                """;
+        try (PreparedStatement ps = conn.prepareStatement(findStudentSql)) {
+            ps.setString(1, username);
+            ps.setInt(2, classId);
+            ResultSet rs = ps.executeQuery();
+            if (!rs.next()) {
+                throw new CmdException("student " + username + " is not enrolled in this class");
+            }
+            studentId = rs.getInt(1);
+        }
+
+        // ensuring assignment exists in this class
+        int assignmentId = -1;
+        String findAssignmentSQL = """
+                SELECT assignment_id
+                FROM assignment
+                WHERE assignment_name = ? AND class_id = ?
+                """;
+        try (PreparedStatement ps = conn.prepareStatement(findAssignmentSQL)) {
+            ps.setString(1, assignmentName);
+            ps.setInt(2, classId);
+            ResultSet rs = ps.executeQuery();
+            if (!rs.next()) {
+                throw new CmdException("assignment " + assignmentName + " not found in this class");
+            }
+            assignmentId = rs.getInt(1);
+        }
+
+        String sql = """
+                INSERT INTO grade (student_id, class_id, assignment_id, points_earned)
+                VALUES (?, ?, ?, ?)
+                ON DUPLICATE KEY UPDATE points_earned = VALUES(points_earned)
+                """;
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setInt(1, studentId);
+            ps.setInt(2, classId);
+            ps.setInt(3, assignmentId);
+            ps.setBigDecimal(4, pointsEarned);
+            ps.executeUpdate();
+        }
+        System.out.println("graded " + username + " on assignment \"" + assignmentName + "\": " + pointsEarned);
+    }
+
+    // a student's grades in the active class
+    private void studentGrades(List<String> a) throws CmdException, SQLException {
+        need(a, 1, "student-grades <username>");
+        if (classId == -1) throw new CmdException("no class selected");
+        String username = a.get(0);
+
+        String sql = """
+                WITH CategoryStats AS (
+                    SELECT
+                        s.student_id,
+                        s.username,
+                        s.first_name,
+                        s.last_name,
+                        c.category_id,
+                        c.weight,
+                        COALESCE(SUM(g.points_earned), 0) as earned,
+                        COALESCE(SUM(a.points), 0) as possible,
+                        COALESCE(SUM(CASE WHEN g.points_earned IS NOT NULL THEN a.points ELSE 0 END), 0) as attempted
+                    FROM student s
+                    JOIN enrollment e ON s.student_id = e.student_id
+                    LEFT JOIN category c ON e.class_id = c.class_id
+                    LEFT JOIN assignment a ON c.class_id = a.class_id
+                        AND c.category_id = a.category_id
+                    LEFT JOIN grade g ON a.assignment_id = g.assignment_id
+                        AND e.student_id = g.student_id
+                    WHERE s.username = ? AND c.class_id = ?
+                    GROUP BY
+                        s.student_id, s.username, s.first_name, s.last_name, c.category_id, c.weight
+                ),
+                WeightSums AS (
+                    SELECT
+                        *,
+                        SUM(CASE WHEN possible > 0 THEN weight ELSE 0 END) OVER (PARTITION BY student_id) AS total_active_weight,
+                        SUM(CASE WHEN attempted > 0 THEN weight ELSE 0 END) OVER (PARTITION BY student_id) AS attempted_active_weight
+                    FROM CategoryStats
+                )
+                
+                SELECT
+                    username,
+                    first_name,
+                    last_name,
+                    COALESCE(SUM(CASE WHEN possible > 0 THEN (earned / possible) *
+                        (weight / total_active_weight) * 100 ELSE 0 END), 0) as total_grade,
+                    SUM(CASE WHEN attempted > 0 THEN (earned / attempted) *
+                        (weight / attempted_active_weight) * 100 ELSE NULL END) as attempted_grade
+                FROM WeightSums
+                """;
+
+        List<String[]> rows = new ArrayList<>();
+        try (PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, username);
+            ps.setInt(2, classId);
+            ResultSet rs = ps.executeQuery();
+
+            if (!rs.next()) {
+                throw new CmdException("student " + username + " is not enrolled in this class");
+            }
+
+            BigDecimal total = rs.getBigDecimal("total_grade");
+            BigDecimal attempted = rs.getBigDecimal("attempted_grade");
+
+            String totalStr = total.setScale(2, RoundingMode.HALF_UP).toPlainString();
+            String attemptedStr = (attempted == null) ? "n/a" : attempted.setScale(2, RoundingMode.HALF_UP).toPlainString();
+
+            rows.add(new String[] {
+                    rs.getString("username"),
+                    rs.getString("first_name"),
+                    rs.getString("last_name"),
+                    totalStr,
+                    attemptedStr
+            });
+        }
+        printTable(new String[] {"USERNAME", "FIRST", "LAST", "TOTAL", "ATTEMPTED"}, rows);
     }
 
     // enroll an existing student (by username)
@@ -338,7 +475,7 @@ public class GradebookApp {
         }
         if (inserted == 0)
             throw new CmdException("no such student " + username
-                + " (use add-student <username> <student-id> <last> <first> to create one)");
+                    + " (use add-student <username> <student-id> <last> <first> to create one)");
         System.out.println("enrolled " + username + " in " + classLabel);
     }
 
@@ -384,7 +521,7 @@ public class GradebookApp {
             } else {
                 if (!oldNum.equals(studentNum))
                     throw new CmdException("student " + username + " already exists with student-id "
-                        + oldNum + ", not " + studentNum);
+                            + oldNum + ", not " + studentNum);
                 if (!oldLast.equals(last) || !oldFirst.equals(first)) {
                     String updateSql = "UPDATE student SET first_name = ?, last_name = ? WHERE student_id = ?";
                     try (PreparedStatement ps = conn.prepareStatement(updateSql)) {
@@ -394,7 +531,7 @@ public class GradebookApp {
                         ps.executeUpdate();
                     }
                     warning = "warning: name for " + username + " changed from \"" + oldFirst + " "
-                        + oldLast + "\" to \"" + first + " " + last + "\"";
+                            + oldLast + "\" to \"" + first + " " + last + "\"";
                 }
             }
 
@@ -417,22 +554,24 @@ public class GradebookApp {
 
         if (warning != null) System.out.println(warning);
         System.out.println((created ? "created student " : "found student ") + username
-            + " and enrolled in " + classLabel);
+                + " and enrolled in " + classLabel);
     }
 
     // helper function to show all user commands, or explain a single one
     private void help(List<String> a) throws CmdException {
         if (a.size() > 1) throw new CmdException("usage: help [<command>]");
         String[][] h = {
-            {"new-class",      "new-class <course> <term> <section> \"<description>\"", "create a class, ex: new-class CS410 Fa26 1 \"Databases\""},
-            {"list-classes",   "list-classes",                                          "list every class with its enrollment count"},
-            {"select-class",   "select-class <course> [<term>] [<section>]",            "make a class active"},
-            {"show-class",     "show-class",                                            "show the active class and its enrollment count"},
-            {"add-category",   "add-category <name> <weight>",                          "add a grading category to the active class"},
-            {"add-assignment", "add-assignment <name> <category> <points> \"<description>\"", "add an assignment to a category"},
-            {"add-student",    "add-student <username> <student-id> <last> <first>  or  add-student <username>", "create and enroll a student, or enroll an existing one"},
-            {"help",           "help [<command>]",                                      "list commands or explain one"},
-            {"quit / exit",    "quit  or  exit",                                        "leave the shell"},
+                {"new-class",      "new-class <course> <term> <section> \"<description>\"", "create a class, ex: new-class CS410 Fa26 1 \"Databases\""},
+                {"list-classes",   "list-classes",                                          "list every class with its enrollment count"},
+                {"select-class",   "select-class <course> [<term>] [<section>]",            "make a class active"},
+                {"show-class",     "show-class",                                            "show the active class and its enrollment count"},
+                {"add-category",   "add-category <name> <weight>",                          "add a grading category to the active class"},
+                {"add-assignment", "add-assignment <name> <category> <points> \"<description>\"", "add an assignment to a category"},
+                {"add-student",    "add-student <username> <student-id> <last> <first>  or  add-student <username>", "create and enroll a student, or enroll an existing one"},
+                {"grade",          "grade <assignment> <username> <points>",                "grade an assignment for a specific assignment in the active class"},
+                {"student-grades", "student-grades <username>",                             "shows grades of a student in the active class"},
+                {"help",           "help [<command>]",                                      "list commands or explain one"},
+                {"quit / exit",    "quit  or  exit",                                        "leave the shell"},
         };
         if (a.isEmpty()) {
             System.out.println("Available commands:");
