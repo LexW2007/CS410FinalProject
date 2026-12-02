@@ -118,6 +118,7 @@ public class GradebookApp {
             case "add-assignment": addAssignment(a); break;
             case "add-student":    addStudent(a);    break;
             case "grade":          grade(a);         break;
+
             case "student-grades": studentGrades(a);  break;
             case "show-students":  showStudents(a);  break;
             case "show-assignments": showAssignments(a); break;
@@ -703,7 +704,7 @@ public class GradebookApp {
                 {"add-category",   "add-category <name> <weight>",                          "add a grading category to the active class"},
                 {"add-assignment", "add-assignment <name> <category> <points> \"<description>\"", "add an assignment to a category"},
                 {"add-student",    "add-student <username> <student-id> <last> <first>  or  add-student <username>", "create and enroll a student, or enroll an existing one"},
-                {"grade",          "grade <assignment> <username> <points>",                "grade an assignment for a specific assignment in the active class"},
+                {"grade",          "grade <assignment> <username> <points>",                "grade an assignment for a specific assignment for a student in the active class"},
                 {"student-grades", "student-grades <username>",                             "shows grades of a student in the active class"},
                 {"show-students",  "show-students [<string>]",                              "list students in the active class, optionally matching username or name"},
                 {"show-assignments", "show-assignments",                                    "list assignments in the active class grouped by category, with points"},
