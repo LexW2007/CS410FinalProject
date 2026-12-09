@@ -360,8 +360,9 @@ public class GradebookApp {
 
         // ensuring assignment exists in this class
         int assignmentId = -1;
+        BigDecimal assignmentPoints;
         String findAssignmentSQL = """
-                SELECT assignment_id
+                SELECT assignment_id, points
                 FROM assignment
                 WHERE assignment_name = ? AND class_id = ?
                 """;
@@ -373,6 +374,16 @@ public class GradebookApp {
                 throw new CmdException("assignment " + assignmentName + " not found in this class");
             }
             assignmentId = rs.getInt(1);
+            assignmentPoints = rs.getBigDecimal(2);
+        }
+
+        if (pointsEarned.signum() < 0) {
+            throw new CmdException("points earned cannot be negative");
+        }
+        if (pointsEarned.compareTo(assignmentPoints) > 0) {
+            throw new CmdException("points earned (" + pointsEarned.toPlainString()
+                    + ") cannot be greater than max points (" + assignmentPoints.toPlainString()
+                    + ") for assignment " + assignmentName);
         }
 
         String sql = """
