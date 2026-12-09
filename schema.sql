@@ -1,3 +1,4 @@
+DROP DATABASE IF EXISTS gradebook;
 CREATE DATABASE IF NOT EXISTS gradebook;
 USE gradebook;
 
