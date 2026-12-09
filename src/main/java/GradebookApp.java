@@ -381,9 +381,8 @@ public class GradebookApp {
             throw new CmdException("points earned cannot be negative");
         }
         if (pointsEarned.compareTo(assignmentPoints) > 0) {
-            throw new CmdException("points earned (" + pointsEarned.toPlainString()
-                    + ") cannot be greater than max points (" + assignmentPoints.toPlainString()
-                    + ") for assignment " + assignmentName);
+            System.out.println("points earned (" + pointsEarned.toPlainString()
+                    + ") is greater than assignment's worth (" + assignmentPoints.toPlainString() + ")");
         }
 
         String sql = """
