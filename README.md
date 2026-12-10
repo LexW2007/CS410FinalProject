@@ -6,6 +6,9 @@
 
 Each group member is working on their own branch, this branch is intended to work with MySQL workbench over an SSH connection.
 
+### Demo video:
+In case the video in the repository doesn't work, here is a link to the same video: https://docs.google.com/videos/d/1ifya-Yid4Ov1jeLGwMUrtZa0JWmHNtZO60eNMOiZQ08/play?usp=sharing
+
 ### Software Used
 
 MySQL - personal SQL environment
